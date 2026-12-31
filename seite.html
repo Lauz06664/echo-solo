@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo – Sprachassistent</title>
+<style>
+:root { color-scheme: light dark; --bg:#f3f5f7; --card:#fff; --ink:#17212b; --soft:#5a6876; --line:#d3dae1; --accent:#0b6e8a; --on:#fff; --good:#1c7a45; --bad:#b3261e }
+@media (prefers-color-scheme: dark) { :root { --bg:#10161c; --card:#19222b; --ink:#e8edf2; --soft:#9aa8b5; --line:#33404c; --accent:#4fbcd8; --on:#08222b; --good:#6fcf97; --bad:#ff8a80 } }
+* { box-sizing: border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif }
+main { max-width:40rem; margin:0 auto; padding:1.5rem 1rem 7rem }
+h1 { font-size:1.5rem; line-height:1.25; margin:0 0 .25rem }
+#stand { margin:0 0 1.5rem; color:var(--soft) }
+section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:1rem 1.1rem 1.2rem; margin-bottom:1rem }
+h2 { font-size:1.05rem; margin:0 }
+section > p { margin:.1rem 0 .8rem; color:var(--soft); font-size:.93rem }
+label { display:block; font-weight:600; font-size:.93rem; margin:.9rem 0 .3rem }
+select, input, textarea { width:100%; min-width:0; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:.6rem .7rem }
+textarea { resize:vertical; min-height:5.5rem }
+button { font:inherit; font-weight:600; border-radius:8px; padding:.65rem 1.1rem; cursor:pointer; border:1px solid var(--accent); background:transparent; color:var(--accent) }
+button.main { background:var(--accent); color:var(--on) }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px }
+#listen { margin-top:.8rem }
+.hint { color:var(--soft); font-size:.88rem; margin:.35rem 0 0; overflow-wrap:anywhere }
+footer { position:fixed; inset:auto 0 0; background:var(--card); border-top:1px solid var(--line) }
+footer div { max-width:40rem; margin:0 auto; padding:.75rem 1rem; display:flex; gap:1rem; align-items:center }
+#msg { flex:1; min-width:0; margin:0; font-size:.93rem; color:var(--soft); overflow-wrap:anywhere; max-height:7.5rem; overflow:auto }
+#msg.good { color:var(--good) } #msg.bad { color:var(--bad) }
+</style>
+</head>
+<body>
+<main>
+<h1>Sprachassistent ohne Home Assistant</h1>
+<p id="stand">Wird geladen …</p>
+
+<section>
+<h2>Zuhören</h2>
+<p>Macht aus deiner Stimme Text.</p>
+<select id="hoeren" aria-label="Modell zum Zuhören" disabled></select>
+<p class="hint" id="hoeren-id"></p>
+</section>
+
+<section>
+<h2>Antworten</h2>
+<p>Die KI, die über deine Frage nachdenkt. Preis je Million Wortteile: Frage / Antwort.</p>
+<select id="ki" aria-label="Modell zum Antworten" disabled></select>
+<p class="hint" id="ki-id"></p>
+</section>
+
+<section>
+<h2>Sprechen</h2>
+<p>Liest dir die Antwort vor.</p>
+<select id="stimmmodell" aria-label="Modell zum Sprechen" disabled></select>
+<p class="hint" id="stimmmodell-id"></p>
+<div id="voicebox">
+<label for="stimme">Stimme</label>
+<select id="stimme" disabled></select>
+</div>
+<button id="listen" type="button" disabled>Stimme anhören</button>
+</section>
+
+<section>
+<h2>Extras</h2>
+<p>Beides kannst du leer lassen.</p>
+<label for="ort">Wo steht der Echo?</label>
+<input id="ort" maxlength="200" autocomplete="off" placeholder="zum Beispiel Wien">
+<label for="anweisung">Eigene Anweisung an die KI</label>
+<textarea id="anweisung" maxlength="2000" placeholder="zum Beispiel: Sprich mich mit Du an und antworte immer in einem Satz."></textarea>
+</section>
+</main>
+<footer><div><p id="msg" role="status"></p><button id="save" class="main" type="button" disabled>Speichern</button></div></footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const TIPPS = {
+  hoeren: ["mistralai/voxtral-mini-transcribe-3-1", "openai/whisper-large-v3-turbo", "openai/gpt-transcribe", "elevenlabs/scribe-v3"],
+  ki: ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna", "anthropic/claude-sonnet-5.6"],
+  stimmmodell: ["microsoft/mai-voice-2.1-flash", "deepgram/aura-2", "deepgram/flux-tts", "elevenlabs/eleven-flash-v2.5"],
+};
+let modelle = null;
+
+function msg(text, art) { $("msg").textContent = text; $("msg").className = art || ""; }
+function option(wert, text) { const o = document.createElement("option"); o.value = wert; o.textContent = text; return o; }
+function gruppe(sel, name, teile) {
+  if (!teile.length) return;
+  const g = document.createElement("optgroup"); g.label = name; g.append(...teile); sel.append(g);
+}
+function fuelle(id, wert) {
+  const sel = $(id), liste = modelle[id], zeig = m => option(m.id, m.name + (m.preis ? " – " + m.preis : ""));
+  sel.replaceChildren();
+  if (!liste.some(m => m.id === wert)) gruppe(sel, "Eingestellt", [option(wert, wert)]);
+  gruppe(sel, "Empfohlen", TIPPS[id].map(t => liste.find(m => m.id === t)).filter(Boolean).map(zeig));
+  gruppe(sel, "Alle", liste.filter(m => !TIPPS[id].includes(m.id)).map(zeig));
+  sel.value = wert; sel.disabled = false; $(id + "-id").textContent = wert;
+}
+function stimmen(wert) {
+  const m = modelle.stimmmodell.find(m => m.id === $("stimmmodell").value), sel = $("stimme");
+  const alle = m ? m.stimmen || [] : (wert ? [wert] : []), deutsch = alle.filter(v => /(^|[-_:])de([-_]|$)|german/i.test(v));
+  const zeig = v => option(v, v.split(":")[0]);
+  sel.replaceChildren();
+  if (wert && !alle.includes(wert)) wert = "";
+  gruppe(sel, "Deutsch", deutsch.map(zeig));
+  gruppe(sel, deutsch.length ? "Andere Sprachen" : "Alle Stimmen", alle.filter(v => !deutsch.includes(v)).map(zeig));
+  if (alle.length) sel.value = wert || deutsch[0] || alle[0];
+  sel.disabled = false; $("voicebox").hidden = !alle.length;
+}
+function werte() {
+  const w = {};
+  for (const id of ["hoeren", "ki", "stimmmodell", "stimme", "ort", "anweisung"]) w[id] = $(id).value;
+  return w;
+}
+async function hole(pfad, daten) {
+  let r;
+  try { r = await fetch(pfad, daten && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }); }
+  catch { throw new Error("Der Echo ist nicht erreichbar."); }
+  if (!r.ok) { let f; try { f = (await r.json()).fehler; } catch {} throw new Error(f || "Fehler " + r.status); }
+  return r;
+}
+function gesperrt(ja) { $("save").disabled = $("listen").disabled = ja; }
+
+async function stand() {
+  const s = await (await hole("stand")).json();
+  $("stand").textContent = s.allein ? "Der Echo antwortet gerade selbst, mit diesen Modellen."
+    : "Gerade antwortet Home Assistant oder der Echo startet noch. Diese Modelle gelten, sobald er allein ist.";
+  return s.einstellungen;
+}
+async function start() {
+  try {
+    const e = await stand();
+    $("ort").value = e.ort; $("anweisung").value = e.anweisung;
+    msg("Modelle werden geladen …");
+    modelle = await (await hole("modelle")).json();
+    for (const id of ["hoeren", "ki", "stimmmodell"]) fuelle(id, e[id]);
+    stimmen(e.stimme); gesperrt(false); msg("");
+  } catch (f) { msg(f.message, "bad"); }
+}
+for (const id of ["hoeren", "ki", "stimmmodell"]) $(id).addEventListener("change", () => {
+  $(id + "-id").textContent = $(id).value;
+  if (id === "stimmmodell") stimmen("");
+});
+document.querySelector("main").addEventListener("input", () => msg("Noch nicht gespeichert"));
+let ton = null;
+$("listen").addEventListener("click", async () => {
+  gesperrt(true); msg("Einen Moment …");
+  try {
+    const u = URL.createObjectURL(await (await hole("anhoeren", werte())).blob());
+    if (ton) { ton.pause(); URL.revokeObjectURL(ton.src); }
+    ton = new Audio(u); await ton.play(); msg("");
+  } catch (f) { msg(f.message, "bad"); }
+  gesperrt(false);
+});
+$("save").addEventListener("click", async () => {
+  gesperrt(true); msg("Wird ausprobiert, das dauert ein paar Sekunden …");
+  try {
+    const p = await (await hole("speichern", werte())).json(), s = ms => (ms / 1000).toFixed(1).replace(".", ",") + " s";
+    msg(`Gespeichert. Probe: „${p.antwort}“ Hören ${s(p.hoeren_ms)}, Denken ${s(p.denken_ms)}, Sprechen ${s(p.stimme_ms)}.`, "good");
+  } catch (f) { msg("Nicht gespeichert. " + f.message, "bad"); }
+  gesperrt(false);
+});
+start(); setInterval(() => stand().catch(() => {}), 10000);
+</script>
+</body>
+</html>

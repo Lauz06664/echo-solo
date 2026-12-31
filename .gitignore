@@ -1,0 +1,9 @@
+# gebaut wird mit bauen.ps1, fertige Pakete gehören zu den Releases
+/fertig/
+/echo-solo-*.zip
+/probe-antwort.mp3
+
+# niemals hochladen: hier könnte ein Schlüssel drinstehen
+/config
+*.log
+.env

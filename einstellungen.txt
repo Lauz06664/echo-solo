@@ -1,0 +1,22 @@
+# Startwerte fuer echo-solo. Aendern kannst du sie bequemer auf der Seite http://ADRESSE-DES-ECHO:28790
+# Eine Aenderung hier gilt erst, wenn du installieren.ps1 noch einmal startest. Das ersetzt dann, was du auf der Seite
+# eingestellt hast.
+# Den OpenRouter-Schluessel und das Passwort der Seite NICHT hier eintragen: danach fragt die Installation.
+
+# Welche KI antwortet
+KI_MODELL=anthropic/claude-haiku-5.5
+
+# Wer aus deiner Stimme Text macht
+HOER_MODELL=mistralai/voxtral-mini-transcribe-3-1
+
+# Wer die Antwort spricht. Weitere deutsche Stimmen dieses Modells:
+# de-DE-Klaus, de-DE-Grant, de-DE-Harper (jeweils mit :MAI-Voice-2.1-Flash dahinter)
+STIMM_MODELL=microsoft/mai-voice-2.1-flash
+STIMME=de-DE-Mia:MAI-Voice-2.1-Flash
+
+SPRACHE=de
+ZEITZONE=Europe/Berlin
+
+# Freiwillig: Ort und eine eigene Anweisung an die KI
+ORT=
+ANWEISUNG=
